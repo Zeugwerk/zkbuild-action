@@ -64,6 +64,10 @@ inputs:
     description: 'File name for the downloaded build artifact archive. Defaults to "artifact.zip". Override this to avoid collisions when multiple build jobs upload artifacts in the same workflow run.'
     required: false
     default: 'artifact.zip'
+  fail-on-unstable:
+    description: 'When set to "true", fails the step when the build is unstable, e.g. because TcUnit tests failed. The artifact is downloaded and extracted first, and the TcUnit results are copied to test-results/. Set to "false" to pass the step anyway.'
+    required: false
+    default: 'true'
 runs:
   using: 'docker'
   image: 'Dockerfile'
@@ -83,3 +87,4 @@ runs:
     - ${{ inputs.force-checks }}
     - ${{ inputs.artifact-name }}
     - ${{ inputs.installer-name }}
+    - ${{ inputs.fail-on-unstable }}

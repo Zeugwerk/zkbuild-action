@@ -6,6 +6,7 @@ SHA="$GITHUB_SHA"
 BRANCH=$GITHUB_HEAD_REF
 ARTIFACT_NAME="${14:-${ARTIFACT_NAME:-artifact.zip}}"
 PIPELINE_VERSION="${GITHUB_ACTION_REF:-main}"
+FAIL_ON_UNSTABLE="${16:-${FAIL_ON_UNSTABLE:-true}}"
 
 if [ "$BRANCH" == "" ]; then
     BRANCH=$(echo $GITHUB_REF | sed 's/refs\/heads\///');
@@ -55,8 +56,8 @@ debug() {
 info "Logging in to Zeugwerk CI/CD service..."
 curl -s --show-error -N \
     -H "Accept: text/x-shell" \
-    -F "username=$1" \
-    -F "password=$2" \
+    --form-string "username=$1" \
+    --form-string "password=$2" \
     https://api.zeugwerk.dev/index.php/login > response 2>&1
 
 status="$(tail -n1 response)"
@@ -77,24 +78,24 @@ trap logout EXIT
 info "Requesting build (pipeline version: $PIPELINE_VERSION)..."
 curl -s --show-error -N \
     -H "Authorization: Bearer $bearer_token" \
-    -F "scm=$SCM" \
-    -F "sha=$SHA" \
-    -F "branch=$BRANCH" \
-    -F "pipeline-version=$PIPELINE_VERSION" \
-    -F "tcversion=$3" \
-    -F "working-directory=$4" \
-    -F "version=$5" \
-    -F "skip-build=$6" \
-    -F "skip-test=$7" \
-    -F "variant-build=$8" \
-    -F "variant-test=$9" \
-    -F "static-analysis=${10}" \
-    -F "installer=${11}" \
-    -F "platform=${12}" \
-    -F "force-checks=${13}" \
-    -F "installer-name=${15}" \
-    -F "async=true" \
-    -F "log-stream=true" \
+    --form-string "scm=$SCM" \
+    --form-string "sha=$SHA" \
+    --form-string "branch=$BRANCH" \
+    --form-string "pipeline-version=$PIPELINE_VERSION" \
+    --form-string "tcversion=$3" \
+    --form-string "working-directory=$4" \
+    --form-string "version=$5" \
+    --form-string "skip-build=$6" \
+    --form-string "skip-test=$7" \
+    --form-string "variant-build=$8" \
+    --form-string "variant-test=$9" \
+    --form-string "static-analysis=${10}" \
+    --form-string "installer=${11}" \
+    --form-string "platform=${12}" \
+    --form-string "force-checks=${13}" \
+    --form-string "installer-name=${15}" \
+    --form-string "async=true" \
+    --form-string "log-stream=true" \
     https://api.zeugwerk.dev/index.php/build > response 2>&1
 
 status="$(tail -n1 response)"
@@ -108,9 +109,9 @@ while [[ $status == *"HTTP/1.1 203"* ]]; do
 
     curl -s --show-error -N \
         -H "Authorization: Bearer $bearer_token" \
-        -F "async=true" \
-        -F "log-stream=true" \
-        -F "token=$token" \
+        --form-string "async=true" \
+        --form-string "log-stream=true" \
+        --form-string "token=$token" \
         https://api.zeugwerk.dev/index.php/build > response 2>&1
 
     status="$(tail -n1 response)"
@@ -126,6 +127,7 @@ while [[ $status == *"HTTP/1.1 203"* ]]; do
 
     if [[ "$status" = *"HTTP/1.1 201"* ]]; then
         success "Build completed successfully (no artifact)."
+        [[ "$status" == *"UNSTABLE"* && "$FAIL_ON_UNSTABLE" == "true" ]] && fail "Build is unstable, e.g. TcUnit tests failed."
         exit 0
     fi
 
@@ -143,15 +145,15 @@ while [[ $status == *"HTTP/1.1 203"* ]]; do
         [[ $UNZIP_STATUS -gt 1 ]] && fail "Artifact extraction failed (exit code $UNZIP_STATUS)."
         success "Artifact extracted to archive/."
 
-        # useful for bitbucket to make the pipeline fail if tests fail
-        # if [ "$CHECK_TESTS" -eq 1 ]; then
-        #     info "Collecting test results..."
-        #     mkdir -p test-results
-        #     find archive/tests -name "*.xml" -exec cp {} test-results/ \;
-        #     grep -rqE '(failures|errors)="[1-9]' test-results/ && fail "Test failures detected in results."
-        #     success "All tests passed."
-        # fi
+        # zkmake writes the test results to .Zeugwerk/tests, older versions to tests
+        if [ -d archive/tests ] || [ -d archive/.Zeugwerk/tests ]; then
+            info "Collecting test results..."
+            mkdir -p test-results
+            find archive/tests archive/.Zeugwerk/tests -name "*.xml" -exec cp {} test-results/ \; 2>/dev/null
+            success "Test results copied to test-results/."
+        fi
 
+        [[ "$status" == *"UNSTABLE"* && "$FAIL_ON_UNSTABLE" == "true" ]] && fail "Build is unstable, e.g. TcUnit tests failed."
         exit 0
     fi
 done

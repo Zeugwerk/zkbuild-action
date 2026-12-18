@@ -72,15 +72,17 @@ jobs:
           username: ${{ secrets.ACTIONS_ZGWK_USERNAME }}
           password: ${{ secrets.ACTIONS_ZGWK_PASSWORD }}
       - name: Upload Artifact
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: artifact
           path: |
             **/*library 
       - name: Publish Unittest
+        if: ${{ !cancelled() }}
         uses: EnricoMi/publish-unit-test-result-action@v1
         with:
-          files: archive/test/TcUnit_xUnit_results.xml
+          files: test-results/TcUnit_xUnit_results.xml
 ```
 
 3. **Add credentials**: Store your Zeugwerk username/password as GitHub Secrets (don't commit them!)
@@ -127,13 +129,14 @@ sequenceDiagram
 | `username` | Yes | Zeugwerk account username |
 | `password` | Yes | Zeugwerk account password |
 | `tcversion` | No | TwinCAT version (default: TC3.1) |
+| `fail-on-unstable` | No | Fails the step when the build is unstable, e.g. because TcUnit tests failed (default: `true`). The artifact is downloaded and the test results are copied first, so steps with `if: ${{ !cancelled() }}` can still upload them. |
 
 ### Outputs
 
 | Artifact | Location |
 |---|---|
 | `.library` file(s) | `archive/<repo>/<tcversion>/<plc_name>_<version>.library` |
-| Test results (JUnit XML) | `archive/test/TcUnit_xUnit_results.xml` |
+| Test results (JUnit XML) | `test-results/TcUnit_xUnit_results.xml` |
 | Build logs | Available in GitHub Actions UI |
 
 ### Basic (Single PLC, no dependencies)
