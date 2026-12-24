@@ -59,7 +59,7 @@ on:
     branches:
       - main
       - 'release/**'
-  pull_request_target:
+  pull_request:
   workflow_dispatch:
 jobs:
   Build:
@@ -87,6 +87,8 @@ jobs:
 
 3. **Add credentials**: Store your Zeugwerk username/password as GitHub Secrets (don't commit them!)
 4. **Push**: Commit this workflow and watch builds run automatically
+
+Use `pull_request`, not `pull_request_target`: with `pull_request_target` GitHub passes the commit of the target branch, so the pull request itself is not built. GitHub does not give secrets to pull requests from forks, so those can not be built this way.
 
 ## How It Works
 
@@ -137,7 +139,30 @@ sequenceDiagram
 |---|---|
 | `.library` file(s) | `archive/<repo>/<tcversion>/<plc_name>_<version>.library` |
 | Test results (JUnit XML) | `test-results/TcUnit_xUnit_results.xml` |
+| Compile errors and warnings (SARIF) | `test-results/sarif/zkmake.sarif` |
+| Findings of the linter zklint (SARIF) | `test-results/sarif/zklint.sarif` |
 | Build logs | Available in GitHub Actions UI |
+
+### Compile errors and linter findings in GitHub
+
+The action shows compile errors, compiler warnings and the findings of the linter zklint at their line in the source, in the summary of the run and in the *Files changed* tab of a pull request. This needs no setup and also works in private repositories. GitHub shows up to 10 errors and 10 warnings per step, the rest is in the log. Linter findings never fail the build.
+
+For a list of all findings with their history, upload the SARIF files to [GitHub code scanning](https://docs.github.com/en/code-security/code-scanning). It is free for public repositories, private ones need GitHub Code Security. Give the job the permission and add this step after the build:
+
+```yaml
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      # ... the build step
+      - name: Upload findings
+        if: ${{ !cancelled() && hashFiles('test-results/sarif/*.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: test-results/sarif
+          ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/head', github.event.number) || github.ref }}
+          sha: ${{ github.event.pull_request.head.sha || github.sha }}
+```
 
 ### Basic (Single PLC, no dependencies)
 
